@@ -1,0 +1,138 @@
+# pptx-shot
+
+Render PowerPoint (`.pptx`) slides to images — **Node, browser, CLI and MCP**, in one package.
+
+No LibreOffice, no headless browser, no Docker: it runs in-process.
+
+- **Node** — `@silurus/ooxml/node` + `@napi-rs/canvas` (Skia)
+- **Browser** — `@silurus/ooxml/pptx` + `OffscreenCanvas` / DOM `<canvas>`
+- **CLI** — `npx pptx-shot deck.pptx`
+- **MCP** — `npx pptx-shot mcp`, so a multimodal agent can look at the deck it generated
+
+## Install
+
+```bash
+npm install pptx-shot
+```
+
+## Node
+
+```ts
+import { readFile, writeFile } from "node:fs/promises";
+import { renderPptx } from "pptx-shot";
+
+const bytes = new Uint8Array(await readFile("deck.pptx"));
+
+const images = await renderPptx(bytes, {
+  width: 1280,
+  dpr: 2, // → 2560px wide slides
+  format: "jpeg",
+  quality: 90,
+  slide: "1-4", // "3" | "1-4" | "1,3,5" | [1, 3] | 3 — default: all slides
+  fonts: ["fonts/Inter.ttf"], // register the deck's fonts or metrics drift
+});
+
+await writeFile("slide-1.jpg", images[0].data);
+console.log(images[0].width, images[0].height, images[0].slides); // 2560 1440 [1]
+```
+
+`renderPptxFile("deck.pptx", options)` is a convenience for the read-file step.
+
+## Browser
+
+```ts
+import { renderPptx } from "pptx-shot/browser";
+
+const images = await renderPptx(new Uint8Array(await file.arrayBuffer()), {
+  width: 1280,
+  dpr: 2,
+  format: "jpeg",
+});
+
+const url = URL.createObjectURL(new Blob([images[0].data], { type: "image/jpeg" }));
+```
+
+This entry imports no Node built-ins. Fonts are passed through to `@silurus/ooxml`
+via the `fonts` option (`googleFonts()`, `fontFiles()`, ...).
+
+Under the hood it uses `@silurus/ooxml/pptx`'s browser build: the parser ships as
+`.wasm` assets resolved through `new URL(..., import.meta.url)` and parsing runs in
+a Worker. The bundler notes in the `@silurus/ooxml` README apply (webpack 5 /
+Next.js / Vite 8 work with zero config; Vite 7 dev and esbuild/Angular CLI need
+their documented workaround).
+
+## CLI
+
+```bash
+npx pptx-shot deck.pptx                        # all slides → pptx-shot-out/slide-XX.jpg
+npx pptx-shot deck.pptx --long                 # one tall image
+npx pptx-shot deck.pptx -s 3 -o out/s3.png     # one slide as PNG
+npx pptx-shot deck.pptx -s 1-4 --long -o out.jpg
+npx pptx-shot deck.pptx --json                  # machine-readable output
+```
+
+| Option | Description |
+|---|---|
+| `-i, --input <file>` | `.pptx` to render (same as the positional argument) |
+| `-o, --out <path>` | Output file (single image) or directory (multiple slides). Default `pptx-shot-out/` |
+| `-s, --slide <spec>` | 1-based selector: `"3"` \| `"1-4"` \| `"1,3,5"`. Default: all slides |
+| `-w, --width <px>` | CSS width of one slide. Default `1280` |
+| `--dpr <n>` | Device pixel ratio / scale. Default `2` |
+| `--format <fmt>` | `jpeg` \| `png` \| `webp`. Default `jpeg`, or the `--out` file extension |
+| `--quality <n>` | JPEG / WebP quality 1-100. Default `90` |
+| `--long` | Stitch the selected slides into one image |
+| `--columns <n>` | Columns in the long image. Default `1` |
+| `--gap <px>` | Gap between slides in the long image, CSS px. Default `24` |
+| `--bg <hex>` | Long-image background, hex without `#`. Default `FFFFFF`; `none` = transparent |
+| `--font <file>` | Extra font file (`.ttf` / `.otf` / `.woff`) to register (repeatable) |
+| `--cjk <lang>` | CJK fallback: `auto` \| `sc` \| `tc` \| `hk` \| `jp` \| `kr` |
+| `--json` | Print machine-readable output |
+
+## MCP
+
+```json
+{
+  "mcpServers": {
+    "pptx-shot": {
+      "command": "npx",
+      "args": ["-y", "pptx-shot", "mcp"]
+    }
+  }
+}
+```
+
+One tool, `render_pptx`: pass a `.pptx` path, get the slides back as MCP image
+content (plus a JSON summary). Supports `slide`, `width`, `dpr`, `format`,
+`quality`, `long`, `columns`, `gap`, `bg`, `fonts`, `cjkFallback`.
+
+## Options (`RenderOptions`)
+
+| Option | Default | Description |
+|---|---|---|
+| `width` | `1280` | CSS width of one slide in px |
+| `dpr` | `2` | Device pixel ratio / scale |
+| `format` | `"jpeg"` | `"png"` \| `"jpeg"` \| `"webp"` |
+| `quality` | `90` | JPEG / WebP quality 1-100 |
+| `slide` | all | 1-based selector: string, number, or number[] |
+| `long` | `false` | Stitch the selected slides into one image |
+| `columns` | `1` | Columns in the long image |
+| `gap` | `24` | Gap between slides in the long image, CSS px |
+| `bg` | `"FFFFFF"` | Long-image background hex, or `"none"` |
+| `cjkFallback` | `"auto"` | `auto` \| `sc` \| `tc` \| `hk` \| `jp` \| `kr` |
+| `fonts` | — | Node: file paths. Browser: `@silurus/ooxml` font sources |
+| `onWarning` | `console.warn` | Called with non-fatal warnings |
+
+`renderPptx` resolves to `RenderedImage[]`: `{ data: Uint8Array, format, width, height, slides }`.
+
+## Notes
+
+- **Fonts matter.** Register the fonts the deck uses (Node: `.ttf`/`.otf`/`.woff` paths;
+  browser: `@silurus/ooxml` font sources) or text falls back to a system font and
+  line breaks / overflow no longer match the design. `.woff2` is not supported.
+- Rendering fidelity comes from [`@silurus/ooxml`](https://github.com/yukiyokotani/office-open-xml-viewer)
+  (MIT) — the same engine as its browser viewer.
+- Long images cap at 32767px per side (Skia surface limit). Above 16384px a warning is emitted.
+
+## License
+
+MIT

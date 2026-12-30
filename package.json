@@ -1,0 +1,70 @@
+{
+  "name": "pptx-shot",
+  "version": "0.1.0",
+  "description": "Render PowerPoint (.pptx) slides to images — Node, browser, CLI and MCP. No LibreOffice, no headless browser.",
+  "keywords": [
+    "pptx",
+    "powerpoint",
+    "slides",
+    "screenshot",
+    "image",
+    "png",
+    "jpeg",
+    "thumbnail",
+    "render",
+    "node",
+    "browser",
+    "cli",
+    "mcp",
+    "ai-agent",
+    "ooxml"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pptx-shot": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "import": "./dist/mcp.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@napi-rs/canvas": "^1.2.1",
+    "@silurus/ooxml": "^0.92.0",
+    "arg": "^5.0.2",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "typescript": "^7.0.2"
+  }
+}
