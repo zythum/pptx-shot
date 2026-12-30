@@ -20,6 +20,14 @@
     "ooxml"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zythum/pptx-shot.git"
+  },
+  "homepage": "https://github.com/zythum/pptx-shot#readme",
+  "bugs": {
+    "url": "https://github.com/zythum/pptx-shot/issues"
+  },
   "type": "module",
   "bin": {
     "pptx-shot": "./dist/cli.js"
