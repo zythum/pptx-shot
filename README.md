@@ -133,6 +133,15 @@ content (plus a JSON summary). Supports `slide`, `width`, `dpr`, `format`,
   (MIT) — the same engine as its browser viewer.
 - Long images cap at 32767px per side (Skia surface limit). Above 16384px a warning is emitted.
 
+## Development
+
+```bash
+npm run build        # tsc → dist/
+npm run test         # node smoke + browser smoke (system Chrome via playwright-core + Vite)
+npm run test:node
+npm run test:browser
+```
+
 ## License
 
 MIT

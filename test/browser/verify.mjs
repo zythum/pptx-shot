@@ -1,0 +1,60 @@
+/**
+ * Browser smoke test for `pptx-shot/browser`.
+ *
+ * Starts a Vite dev server for test/browser, opens it in the system Chrome via
+ * playwright-core, and checks that `renderPptx` returns a real PNG.
+ *
+ * Run with: npm run test:browser
+ */
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+const server = await createServer({
+  configFile: path.join(here, "vite.config.ts"),
+  logLevel: "error",
+  server: { port: 0, strictPort: false },
+});
+
+let browser;
+try {
+  await server.listen();
+  const port = server.httpServer?.address()?.port;
+  if (!port) throw new Error("Vite dev server did not expose a port");
+  const url = `http://localhost:${port}/`;
+
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage();
+  page.on("console", (message) => console.log(`[browser] ${message.type()}: ${message.text()}`));
+  page.on("pageerror", (error) => console.error(`[pageerror] ${error.message}`));
+
+  await page.goto(url);
+  await page.waitForFunction(() => window.__result !== undefined, null, { timeout: 120_000 });
+  const result = await page.evaluate(() => window.__result);
+
+  console.log(JSON.stringify(result, null, 2));
+
+  if (!result?.ok) {
+    throw new Error(`renderPptx failed in the browser:\n${result?.error ?? "unknown error"}`);
+  }
+  if (result.width !== 480 || result.height !== 270) {
+    throw new Error(`Unexpected image size ${result.width}x${result.height} (expected 480x270)`);
+  }
+  if (result.format !== "png") throw new Error(`Unexpected format ${result.format}`);
+  if (JSON.stringify(result.slides) !== "[1]") throw new Error(`Unexpected slides ${result.slides}`);
+  if (JSON.stringify(result.signature) !== JSON.stringify(PNG_SIGNATURE)) {
+    throw new Error(`Output is not a PNG: signature ${result.signature}`);
+  }
+  if (result.distinctColors < 5) {
+    throw new Error(`Rendered image looks blank (${result.distinctColors} distinct colors)`);
+  }
+
+  console.log("✔ browser smoke passed");
+} finally {
+  await browser?.close();
+  await server.close();
+}
