@@ -4,6 +4,8 @@
 [![npm downloads](https://img.shields.io/npm/dm/pptx-shot.svg)](https://www.npmjs.com/package/pptx-shot)
 [![license](https://img.shields.io/npm/l/pptx-shot.svg)](./LICENSE)
 
+English | [中文](./README_CN.md)
+
 Render PowerPoint (`.pptx`) slides to images — **Node, browser, CLI and MCP**, in one package.
 
 No LibreOffice, no headless browser, no Docker: it runs in-process.
