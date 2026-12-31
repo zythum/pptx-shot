@@ -7,11 +7,50 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderPptx } from "../../dist/node.js";
+import { getPptxMetadata, getPptxMetadataFile, renderPptx } from "../../dist/node.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const bytes = new Uint8Array(await readFile(path.join(here, "../fixtures/deck.pptx")));
+const fixture = path.join(here, "../fixtures/deck.pptx");
+const bytes = new Uint8Array(await readFile(fixture));
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+/* ── Metadata ────────────────────────────────────────────────── */
+const meta = await getPptxMetadata(bytes);
+
+assert.equal(meta.slideCount, 8);
+assert.equal(meta.slides.length, 8);
+assert.equal(meta.slideWidth.emu, 12192000);
+assert.equal(meta.slideWidth.pt, 960);
+assert.equal(meta.slideWidth.inch, 13.333);
+assert.equal(meta.slideWidth.px, 1280);
+assert.equal(meta.slideHeight.emu, 6858000);
+assert.equal(meta.slideHeight.pt, 540);
+assert.equal(meta.slideHeight.inch, 7.5);
+assert.equal(meta.slideHeight.px, 720);
+assert.equal(meta.aspectRatio, 1.7778);
+assert.deepEqual(
+  meta.slides.map((slide) => slide.slide),
+  [1, 2, 3, 4, 5, 6, 7, 8],
+);
+assert.deepEqual(
+  meta.slides.map((slide) => slide.title),
+  [
+    "Getting Started with pptxgen-ts-starter",
+    "Agenda",
+    "Text Elements",
+    "Layout & Cards",
+    "Shapes",
+    "Table",
+    "Chart",
+    "Get Started Now",
+  ],
+);
+assert.match(meta.slides[0].notes ?? "", /\[Hook\]/);
+assert.equal(meta.slides[0].hidden, false);
+assert.equal(meta.slides[0].comments, 0);
+
+assert.deepEqual(await getPptxMetadataFile(fixture), meta);
+await assert.rejects(() => getPptxMetadata(new Uint8Array([1, 2, 3])));
 
 /* ── Per-slide ───────────────────────────────────────────────── */
 const images = await renderPptx(bytes, {

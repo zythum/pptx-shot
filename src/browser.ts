@@ -8,17 +8,22 @@
  * browser without polyfills.
  */
 
-import { PptxPresentation, type FontSource } from "@silurus/ooxml/pptx";
+import { PptxPresentation, type FontSource, type PptxTextRunInfo } from "@silurus/ooxml/pptx";
 import {
+  buildMetadata,
   mimeTypeFor,
+  pickTitleText,
   renderWithBackend,
   type Backend,
   type BackendSession,
   type ImageFormat,
+  type MetadataSlideInput,
+  type PptxMetadata,
   type RenderOptions,
   type RenderedImage,
   type ShotCanvas,
   type SlideSelector,
+  type TitleCandidate,
 } from "./core.js";
 
 export {
@@ -34,9 +39,12 @@ export {
   normalizeFormat,
   resolveSlides,
   type ImageFormat,
+  type PptxMetadata,
   type RenderOptions,
   type RenderedImage,
+  type SlideMetadata,
   type SlideSelector,
+  type SlideSize,
 } from "./core.js";
 
 type BrowserCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -139,4 +147,63 @@ export async function renderPptx(
   options: BrowserRenderOptions = {},
 ): Promise<RenderedImage[]> {
   return renderWithBackend(createBrowserBackend(options.fonts), bytes, options);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Metadata                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Browser layout reports text as flat runs — group them per element so the
+ *  title heuristic ("biggest font wins") matches the Node entry. */
+function titleCandidatesFromRuns(runs: readonly PptxTextRunInfo[]): TitleCandidate[] {
+  const groups = new Map<string, PptxTextRunInfo[]>();
+  runs.forEach((run, index) => {
+    const key = `${run.elementIndex ?? run.shapeId ?? index}`;
+    const group = groups.get(key);
+    if (group) group.push(run);
+    else groups.set(key, [run]);
+  });
+
+  const candidates: TitleCandidate[] = [];
+  for (const group of groups.values()) {
+    const fontSize = Math.max(...group.map((run) => run.fontSize));
+    const text = group
+      .filter((run) => run.fontSize === fontSize)
+      .map((run) => run.text)
+      .join(" ");
+    candidates.push({ text, fontSize });
+  }
+  return candidates;
+}
+
+/**
+ * Read a .pptx's metadata in the browser — slide size, slide count, and
+ * per-slide title / speaker notes / hidden flag / comment count.
+ */
+export async function getPptxMetadata(bytes: Uint8Array): Promise<PptxMetadata> {
+  const buffer = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
+
+  const presentation = await PptxPresentation.load(buffer);
+  try {
+    const slides: MetadataSlideInput[] = [];
+    for (let index = 0; index < presentation.slideCount; index++) {
+      const runs = await presentation.collectSlideRuns(index);
+      slides.push({
+        title: pickTitleText(titleCandidatesFromRuns(runs)),
+        notes: presentation.getNotes(index),
+        hidden: presentation.isHidden(index),
+        comments: presentation.getComments(index),
+      });
+    }
+    return buildMetadata({
+      slideWidthEmu: presentation.slideWidth,
+      slideHeightEmu: presentation.slideHeight,
+      slides,
+    });
+  } finally {
+    presentation.destroy();
+  }
 }

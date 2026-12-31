@@ -1,4 +1,4 @@
-import { renderPptx } from "pptx-shot/browser";
+import { getPptxMetadata, renderPptx } from "pptx-shot/browser";
 
 declare global {
   interface Window {
@@ -31,6 +31,8 @@ declare global {
       colors.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
     }
 
+    const meta = await getPptxMetadata(bytes);
+
     window.__result = {
       ok: true,
       count: images.length,
@@ -41,6 +43,16 @@ declare global {
       bytes: first.data.byteLength,
       signature: Array.from(first.data.slice(0, 8)), // PNG magic
       distinctColors: colors.size,
+      meta: {
+        slideCount: meta.slideCount,
+        slideWidthInch: meta.slideWidth.inch,
+        slideHeightInch: meta.slideHeight.inch,
+        aspectRatio: meta.aspectRatio,
+        titles: meta.slides.map((slide) => slide.title),
+        notesHasHook: (meta.slides[0]?.notes ?? "").includes("[Hook]"),
+        hidden: meta.slides[0]?.hidden,
+        comments: meta.slides[0]?.comments,
+      },
     };
   } catch (err) {
     window.__result = {

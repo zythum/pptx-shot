@@ -53,6 +53,21 @@ try {
     throw new Error(`Rendered image looks blank (${result.distinctColors} distinct colors)`);
   }
 
+  const meta = result.meta;
+  if (!meta) throw new Error("getPptxMetadata returned nothing");
+  if (meta.slideCount !== 8) throw new Error(`Unexpected slideCount ${meta.slideCount}`);
+  if (meta.slideWidthInch !== 13.333 || meta.slideHeightInch !== 7.5) {
+    throw new Error(`Unexpected slide size ${meta.slideWidthInch}x${meta.slideHeightInch} in`);
+  }
+  if (meta.aspectRatio !== 1.7778) throw new Error(`Unexpected aspectRatio ${meta.aspectRatio}`);
+  if (meta.titles[0] !== "Getting Started with pptxgen-ts-starter") {
+    throw new Error(`Unexpected slide 1 title "${meta.titles[0]}"`);
+  }
+  if (!meta.notesHasHook) throw new Error("Slide 1 notes did not come back from the browser");
+  if (meta.hidden !== false || meta.comments !== 0) {
+    throw new Error(`Unexpected slide 1 flags hidden=${meta.hidden} comments=${meta.comments}`);
+  }
+
   console.log("✔ browser smoke passed");
 } finally {
   await browser?.close();

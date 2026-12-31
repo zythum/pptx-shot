@@ -19,9 +19,11 @@ import {
   extensionFor,
   normalizeFormat,
   type ImageFormat,
+  type PptxMetadata,
   type RenderedImage,
+  type SlideMetadata,
 } from "./core.js";
-import { renderPptx, type NodeRenderOptions } from "./node.js";
+import { getPptxMetadataFile, renderPptx, type NodeRenderOptions } from "./node.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -166,6 +168,149 @@ function writeImages(images: RenderedImage[], options: WriteOptions): string[] {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Metadata (`pptx-shot meta`)                                        */
+/* ------------------------------------------------------------------ */
+
+function parseMetaCli(argv: string[]) {
+  const args = arg(
+    {
+      "--input": String,
+      "-i": "--input",
+      "--json": Boolean,
+      "--help": Boolean,
+      "-h": "--help",
+    },
+    { argv },
+  );
+
+  if (args._.length > 1) {
+    throw new Error(`Unexpected extra arguments: ${args._.slice(1).join(" ")}`);
+  }
+
+  return {
+    help: Boolean(args["--help"]),
+    json: Boolean(args["--json"]),
+    input: args["--input"] ?? args._[0],
+  };
+}
+
+function printMetaHelp(): void {
+  console.log(`pptx-shot meta ${version} — read .pptx metadata without rendering
+
+Usage:
+  pptx-shot meta <deck.pptx> [options]
+
+Options:
+  -i, --input <file>      .pptx to inspect (same as the positional argument)
+      --json              Print machine-readable JSON (includes full notes text)
+  -h, --help              Show this help
+
+Examples:
+  pptx-shot meta deck.pptx             # size, slide count, titles, notes preview
+  pptx-shot meta deck.pptx --json      # everything, including note bodies
+`);
+}
+
+/** "16:9" when the deck size reduces to small integers, else "1.78:1". */
+function aspectLabel(width: number, height: number): string {
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const w = Math.round(width);
+  const h = Math.round(height);
+  if (w > 0 && h > 0) {
+    const divisor = gcd(w, h);
+    const rw = w / divisor;
+    const rh = h / divisor;
+    if (rw <= 64 && rh <= 64) return `${rw}:${rh}`;
+  }
+  return `${(width / height).toFixed(2)}:1`;
+}
+
+const NOTES_PREVIEW_WIDTH = 72;
+
+function slideSummaryLines(slide: SlideMetadata): string[] {
+  const markers: string[] = [];
+  if (slide.hidden) markers.push("hidden");
+  if (slide.comments > 0) markers.push(`${slide.comments} comment${slide.comments === 1 ? "" : "s"}`);
+
+  const head = `  ${String(slide.slide).padStart(2)}  ${slide.title ?? "(untitled)"}`;
+  const lines = [markers.length ? `${head}  [${markers.join(", ")}]` : head];
+
+  if (slide.notes) {
+    const textLines = slide.notes
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const collapsed = textLines.join(" ").replace(/\s+/g, " ");
+    const preview =
+      collapsed.length > NOTES_PREVIEW_WIDTH
+        ? `${collapsed.slice(0, NOTES_PREVIEW_WIDTH - 1)}…`
+        : collapsed;
+    const more = textLines.length > 1 ? `  (${textLines.length} lines)` : "";
+    lines.push(`      notes: ${preview}${more}`);
+  }
+
+  return lines;
+}
+
+function sizeSummary(meta: PptxMetadata): string[] {
+  const { slideWidth: w, slideHeight: h } = meta;
+  return [
+    `${meta.slideCount} slide${meta.slideCount === 1 ? "" : "s"} · ` +
+      `${w.inch} × ${h.inch} in · ${aspectLabel(w.emu, h.emu)}`,
+    `${w.px} × ${h.px} px · ${w.pt} × ${h.pt} pt · ${w.cm} × ${h.cm} cm`,
+  ];
+}
+
+function printMetadata(inputAbs: string, meta: PptxMetadata): void {
+  const lines = [path.basename(inputAbs)];
+  for (const line of sizeSummary(meta)) lines.push(`  ${line}`);
+  lines.push("");
+  for (const slide of meta.slides) lines.push(...slideSummaryLines(slide));
+  console.log(lines.join("\n"));
+}
+
+async function runMeta(argv: string[]): Promise<void> {
+  const cwd = process.cwd();
+
+  let parsed: ReturnType<typeof parseMetaCli>;
+  try {
+    parsed = parseMetaCli(argv);
+  } catch (err) {
+    console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
+    console.error("Run with --help for usage.");
+    process.exit(1);
+  }
+
+  if (parsed.help) {
+    printMetaHelp();
+    return;
+  }
+
+  try {
+    if (!parsed.input) {
+      throw new Error("Missing input .pptx — pass a path, e.g. `pptx-shot meta deck.pptx`");
+    }
+    const inputAbs = path.resolve(cwd, parsed.input);
+    if (!fs.existsSync(inputAbs)) {
+      throw new Error(`PPTX not found: ${inputAbs}`);
+    }
+
+    const meta = await getPptxMetadataFile(inputAbs);
+    if (parsed.json) {
+      console.log(JSON.stringify({ file: inputAbs, ...meta }, null, 2));
+    } else {
+      printMetadata(inputAbs, meta);
+    }
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    console.error("✖ Failed to read PPTX metadata");
+    console.error("  Error:", error.message);
+    if (error.stack) console.error("  Stack:", error.stack);
+    process.exit(1);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Help                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -174,7 +319,8 @@ function printHelp(): void {
 
 Usage:
   pptx-shot <deck.pptx> [options]
-  pptx-shot mcp                       Start the MCP server (stdio)
+  pptx-shot meta <deck.pptx> [options]  Read metadata (size, slides, notes) — no rendering
+  pptx-shot mcp                         Start the MCP server (stdio)
 
 Options:
   -i, --input <file>      .pptx to render (same as the positional argument)
@@ -200,6 +346,8 @@ Examples:
   pptx-shot deck.pptx --long                   # one tall image
   pptx-shot deck.pptx -s 3 -o out/s3.png       # one slide as PNG
   pptx-shot deck.pptx -s 1-4 --long -o out.jpg # slides 1-4 as a long image
+  pptx-shot meta deck.pptx                     # size, slide count, titles, notes
+  pptx-shot meta deck.pptx --json              # same, machine-readable
   pptx-shot mcp                                # MCP server over stdio
 `);
 }
@@ -215,6 +363,12 @@ async function main(): Promise<void> {
   if (argv[0] === "mcp" || argv[0] === "--mcp") {
     const { runMcpServer } = await import("./mcp.js");
     await runMcpServer();
+    return;
+  }
+
+  // `meta` reads metadata instead of rendering — its own flag set.
+  if (argv[0] === "meta") {
+    await runMeta(argv.slice(1));
     return;
   }
 

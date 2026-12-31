@@ -1,9 +1,12 @@
 /**
  * pptx-shot — MCP server (stdio).
  *
- * One tool, `render_pptx`: give it a .pptx path and get the slides back as MCP
- * image content, so a multimodal agent can look at the real output instead of
- * guessing from source coordinates.
+ * Two tools:
+ * - `render_pptx`: give it a .pptx path and get the slides back as MCP image
+ *   content, so a multimodal agent can look at the real output instead of
+ *   guessing from source coordinates.
+ * - `get_pptx_metadata`: slide size, slide count, and per-slide title / notes /
+ *   hidden flag — no rendering, so it is cheap enough to call first.
  *
  * stdout belongs to the JSON-RPC transport here — never console.log in this file.
  */
@@ -16,7 +19,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { mimeTypeFor } from "./core.js";
-import { renderPptx } from "./node.js";
+import { getPptxMetadata, renderPptx } from "./node.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -124,6 +127,38 @@ export function createMcpServer(): McpServer {
         });
 
         return { content };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return {
+          content: [{ type: "text", text: `pptx-shot failed: ${message}` }],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_pptx_metadata",
+    {
+      title: "Read PPTX metadata",
+      description:
+        "Read a PowerPoint (.pptx) file's metadata without rendering: slide size (EMU / pt / inch / cm / px), " +
+        "aspect ratio, slide count, and per-slide title, speaker notes text, hidden flag and comment count. " +
+        "Cheap — call it before render_pptx to learn the deck's shape, or to read the speaker notes.",
+      inputSchema: {
+        input: z
+          .string()
+          .describe("Path to the .pptx file (absolute, or relative to the server working directory)"),
+      },
+    },
+    async (args): Promise<CallToolResult> => {
+      try {
+        const inputPath = path.resolve(args.input);
+        const bytes = new Uint8Array(await readFile(inputPath));
+        const metadata = await getPptxMetadata(bytes);
+        return {
+          content: [{ type: "text", text: JSON.stringify(metadata, null, 2) }],
+        };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         return {

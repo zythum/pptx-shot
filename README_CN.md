@@ -44,6 +44,24 @@ console.log(images[0].width, images[0].height, images[0].slides); // 2560 1440 [
 
 `renderPptxFile("deck.pptx", options)` 是省掉"读文件"这一步的便捷写法。
 
+### Metadata
+
+```ts
+import { readFile } from "node:fs/promises";
+import { getPptxMetadata } from "pptx-shot";
+
+const meta = await getPptxMetadata(new Uint8Array(await readFile("deck.pptx")));
+
+meta.slideCount; // 8
+meta.slideWidth.inch; // 13.333   （还有 .emu / .pt / .cm / .px）
+meta.slideHeight.inch; // 7.5
+meta.aspectRatio; // 1.7778
+meta.slides[0]; // { slide: 1, title: "...", notes: "...", hidden: false, comments: 0 }
+```
+
+`getPptxMetadataFile("deck.pptx")` 是省掉"读文件"这一步的便捷写法。`title` 取标题占位符的
+文本，没有占位符时取该页字号最大的文本块；`notes` 是演讲者备注原文（没有备注时为 `null`）。
+
 ## 浏览器
 
 ```ts
@@ -60,6 +78,9 @@ const url = URL.createObjectURL(new Blob([images[0].data], { type: "image/jpeg" 
 
 这个入口不引用任何 Node 内置模块。字体通过 `fonts` 选项原样传给 `@silurus/ooxml`
 （`googleFonts()`、`fontFiles()` 等）。
+
+浏览器里同样可以读 metadata：`await getPptxMetadata(bytes)` 返回同一个 `PptxMetadata`
+对象（为了拿到标题文本，它会把每页排版一遍）。
 
 底层用的是 `@silurus/ooxml/pptx` 的浏览器构建：解析器以 `.wasm` 资源形式提供，
 通过 `new URL(..., import.meta.url)` 解析，并在 Worker 中运行。打包器的注意事项
@@ -93,6 +114,29 @@ npx pptx-shot deck.pptx --json                  # 机器可读输出
 | `--cjk <lang>` | 中日韩回退：`auto` \| `sc` \| `tc` \| `hk` \| `jp` \| `kr` |
 | `--json` | 输出机器可读结果 |
 
+### Metadata（`pptx-shot meta`）
+
+不做渲染，只读尺寸、页数、标题、备注和标记：
+
+```bash
+npx pptx-shot meta deck.pptx          # 人读摘要
+npx pptx-shot meta deck.pptx --json   # 全部字段，含完整备注文本
+```
+
+```
+deck.pptx
+  8 slides · 13.333 × 7.5 in · 16:9
+  1280 × 720 px · 960 × 540 pt · 33.87 × 19.05 cm
+
+   1  Getting Started with pptxgen-ts-starter
+      notes: [Hook] Welcome—this entire presentation is generated from JSX and TypeS…  (9 lines)
+   2  Agenda
+      notes: [Hook] The starter becomes simple when you see three primitives and one…  (9 lines)
+```
+
+`--json` 输出 `{ file, slideCount, slideWidth, slideHeight, aspectRatio, slides }`，
+每页是 `{ slide, title, notes, hidden, comments }`，每种长度都带 `emu / pt / inch / cm / px`。
+
 ## MCP
 
 ```json
@@ -106,9 +150,13 @@ npx pptx-shot deck.pptx --json                  # 机器可读输出
 }
 ```
 
-只有一个工具 `render_pptx`：传入 `.pptx` 路径，拿回 MCP 图片内容（外加一段 JSON 摘要）。
-支持 `slide`、`width`、`dpr`、`format`、`quality`、`long`、`columns`、`gap`、`bg`、
-`fonts`、`cjkFallback`。
+两个工具：
+
+- `render_pptx`：传入 `.pptx` 路径，拿回 MCP 图片内容（外加一段 JSON 摘要）。支持
+  `slide`、`width`、`dpr`、`format`、`quality`、`long`、`columns`、`gap`、`bg`、
+  `fonts`、`cjkFallback`。
+- `get_pptx_metadata`：传入 `.pptx` 路径，拿回 `PptxMetadata` JSON —— 尺寸、宽高比、
+  页数，以及每页的标题、演讲者备注、hidden 标记和评论数。不渲染，所以适合先调一次摸底。
 
 ## 选项（`RenderOptions`）
 

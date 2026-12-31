@@ -181,6 +181,201 @@ export function resolveSlides(spec: SlideSelector | undefined, count: number): n
 }
 
 /* ------------------------------------------------------------------ */
+/*  Metadata                                                           */
+/* ------------------------------------------------------------------ */
+
+const EMU_PER_INCH = 914400;
+const EMU_PER_POINT = 12700;
+const PX_PER_INCH = 96;
+
+/** A slide dimension in the units deck authors think in. */
+export interface SlideSize {
+  /** Raw OOXML English Metric Units — 1 inch = 914400 EMU. */
+  emu: number;
+  /** Points (1 inch = 72 pt); a 16:9 deck is 960 × 540. */
+  pt: number;
+  inch: number;
+  cm: number;
+  /** CSS px at 96 dpi — the `width` renderPptx needs for a 1:1 fit. */
+  px: number;
+}
+
+export interface SlideMetadata {
+  /** 1-based slide number. */
+  slide: number;
+  /** Title-placeholder text, else the largest-font text block on the slide. */
+  title: string | null;
+  /** Speaker notes, verbatim; null when the slide has none. */
+  notes: string | null;
+  /** Hidden slides still render on request, but are skipped in a slideshow. */
+  hidden: boolean;
+  /** Number of review comments anchored to the slide. */
+  comments: number;
+}
+
+export interface PptxMetadata {
+  slideCount: number;
+  slideWidth: SlideSize;
+  slideHeight: SlideSize;
+  /** slideWidth / slideHeight — 1.7778 for 16:9. */
+  aspectRatio: number;
+  slides: SlideMetadata[];
+}
+
+/** A text block competing for the slide title. */
+export interface TitleCandidate {
+  text: string;
+  /** Font size in pt (largest run of the block). Higher wins. */
+  fontSize: number;
+}
+
+/** Structural view of a parsed slide — just what metadata needs. */
+export interface MetadataSlideInput {
+  /** Pre-resolved title; when omitted the title is derived from `elements`. */
+  title?: string | null;
+  notes?: string | null;
+  hidden?: boolean;
+  comments?: readonly unknown[] | null;
+  elements?: readonly MetadataElementInput[] | null;
+}
+
+export interface MetadataElementInput {
+  /** Element kind: "shape", "table", "chart", "picture", "media". */
+  type?: string;
+  /** OOXML placeholder kind: "title", "ctrTitle", "body", ... */
+  placeholderType?: string | null;
+  textBody?: MetadataTextBodyInput | null;
+}
+
+export interface MetadataTextBodyInput {
+  defaultFontSize?: number | null;
+  paragraphs?: readonly MetadataParagraphInput[] | null;
+}
+
+export interface MetadataParagraphInput {
+  defFontSize?: number | null;
+  runs?: readonly MetadataRunInput[] | null;
+}
+
+export interface MetadataRunInput {
+  type?: string;
+  text?: string;
+  fontSize?: number | null;
+}
+
+function round(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+/** Convert an OOXML EMU length into pt / inch / cm / CSS px. */
+export function toSlideSize(emu: number): SlideSize {
+  return {
+    emu,
+    pt: round(emu / EMU_PER_POINT, 2),
+    inch: round(emu / EMU_PER_INCH, 3),
+    cm: round(emu / (EMU_PER_INCH / 2.54), 2),
+    px: round((emu / EMU_PER_INCH) * PX_PER_INCH, 2),
+  };
+}
+
+function collapse(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Pick the largest-font non-empty candidate; ties keep the earlier block. */
+export function pickTitleText(candidates: readonly TitleCandidate[]): string | null {
+  let best: TitleCandidate | null = null;
+  for (const candidate of candidates) {
+    const text = collapse(candidate.text);
+    if (!text) continue;
+    if (best === null || candidate.fontSize > best.fontSize) {
+      best = { text, fontSize: candidate.fontSize };
+    }
+  }
+  return best?.text ?? null;
+}
+
+function paragraphText(paragraph: MetadataParagraphInput): string {
+  let text = "";
+  for (const run of paragraph.runs ?? []) {
+    if (typeof run.text === "string") text += run.text;
+  }
+  return collapse(text);
+}
+
+/** Largest explicit font size in the paragraph, falling back to inherited defaults. */
+function paragraphFontSize(body: MetadataTextBodyInput, paragraph: MetadataParagraphInput): number {
+  let size = paragraph.defFontSize ?? body.defaultFontSize ?? 0;
+  for (const run of paragraph.runs ?? []) {
+    size = Math.max(size, run.fontSize ?? 0);
+  }
+  return size;
+}
+
+const TITLE_PLACEHOLDERS = new Set(["title", "ctrTitle"]);
+
+/** Title-placeholder text wins; otherwise the largest-font text block does. */
+function slideTitle(slide: MetadataSlideInput): string | null {
+  let placeholderTitle: string | null = null;
+  const candidates: TitleCandidate[] = [];
+
+  for (const element of slide.elements ?? []) {
+    const body = element.textBody;
+    if (!body) continue;
+    const isTitlePlaceholder =
+      typeof element.placeholderType === "string" &&
+      TITLE_PLACEHOLDERS.has(element.placeholderType);
+
+    for (const paragraph of body.paragraphs ?? []) {
+      const text = paragraphText(paragraph);
+      if (!text) continue;
+      if (isTitlePlaceholder && placeholderTitle === null) placeholderTitle = text;
+      candidates.push({ text, fontSize: paragraphFontSize(body, paragraph) });
+    }
+  }
+
+  return placeholderTitle ?? pickTitleText(candidates);
+}
+
+function metadataNotes(notes: string | null | undefined): string | null {
+  if (typeof notes !== "string") return null;
+  const trimmed = notes.trim();
+  return trimmed ? notes : null;
+}
+
+export interface MetadataInput {
+  slideWidthEmu: number;
+  slideHeightEmu: number;
+  /** Parsed slides, in deck order. */
+  slides: readonly MetadataSlideInput[];
+}
+
+/** Assemble deck metadata from parsed slides (shared by the Node and browser entries). */
+export function buildMetadata(input: MetadataInput): PptxMetadata {
+  const { slideWidthEmu, slideHeightEmu, slides } = input;
+  if (!(slideWidthEmu > 0) || !(slideHeightEmu > 0)) {
+    throw new Error(
+      `The presentation has no usable slide size (${slideWidthEmu}×${slideHeightEmu} EMU)`,
+    );
+  }
+
+  return {
+    slideCount: slides.length,
+    slideWidth: toSlideSize(slideWidthEmu),
+    slideHeight: toSlideSize(slideHeightEmu),
+    aspectRatio: round(slideWidthEmu / slideHeightEmu, 4),
+    slides: slides.map((slide, index) => ({
+      slide: index + 1,
+      title: slide.title === undefined ? slideTitle(slide) : slide.title,
+      notes: metadataNotes(slide.notes),
+      hidden: Boolean(slide.hidden),
+      comments: slide.comments?.length ?? 0,
+    })),
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /*  Pipeline                                                           */
 /* ------------------------------------------------------------------ */
 

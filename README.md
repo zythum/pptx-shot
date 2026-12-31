@@ -44,6 +44,25 @@ console.log(images[0].width, images[0].height, images[0].slides); // 2560 1440 [
 
 `renderPptxFile("deck.pptx", options)` is a convenience for the read-file step.
 
+### Metadata
+
+```ts
+import { readFile } from "node:fs/promises";
+import { getPptxMetadata } from "pptx-shot";
+
+const meta = await getPptxMetadata(new Uint8Array(await readFile("deck.pptx")));
+
+meta.slideCount; // 8
+meta.slideWidth.inch; // 13.333   (also: .emu / .pt / .cm / .px)
+meta.slideHeight.inch; // 7.5
+meta.aspectRatio; // 1.7778
+meta.slides[0]; // { slide: 1, title: "...", notes: "...", hidden: false, comments: 0 }
+```
+
+`getPptxMetadataFile("deck.pptx")` is the read-the-file convenience. `title` is the
+title-placeholder text when the slide has one, else the largest-font text block;
+`notes` is the speaker notes verbatim (`null` when the slide has none).
+
 ## Browser
 
 ```ts
@@ -60,6 +79,9 @@ const url = URL.createObjectURL(new Blob([images[0].data], { type: "image/jpeg" 
 
 This entry imports no Node built-ins. Fonts are passed through to `@silurus/ooxml`
 via the `fonts` option (`googleFonts()`, `fontFiles()`, ...).
+
+Metadata works the same way: `await getPptxMetadata(bytes)` returns the same
+`PptxMetadata` object (it lays each slide out once to find the title text).
 
 Under the hood it uses `@silurus/ooxml/pptx`'s browser build: the parser ships as
 `.wasm` assets resolved through `new URL(..., import.meta.url)` and parsing runs in
@@ -94,6 +116,30 @@ npx pptx-shot deck.pptx --json                  # machine-readable output
 | `--cjk <lang>` | CJK fallback: `auto` \| `sc` \| `tc` \| `hk` \| `jp` \| `kr` |
 | `--json` | Print machine-readable output |
 
+### Metadata (`pptx-shot meta`)
+
+No rendering — reads the deck's size, slide count, titles, notes and flags:
+
+```bash
+npx pptx-shot meta deck.pptx          # human-readable summary
+npx pptx-shot meta deck.pptx --json   # everything, including full notes text
+```
+
+```
+deck.pptx
+  8 slides · 13.333 × 7.5 in · 16:9
+  1280 × 720 px · 960 × 540 pt · 33.87 × 19.05 cm
+
+   1  Getting Started with pptxgen-ts-starter
+      notes: [Hook] Welcome—this entire presentation is generated from JSX and TypeS…  (9 lines)
+   2  Agenda
+      notes: [Hook] The starter becomes simple when you see three primitives and one…  (9 lines)
+```
+
+`--json` prints `{ file, slideCount, slideWidth, slideHeight, aspectRatio, slides }`,
+where each slide is `{ slide, title, notes, hidden, comments }` and every length
+carries `emu / pt / inch / cm / px`.
+
 ## MCP
 
 ```json
@@ -107,9 +153,14 @@ npx pptx-shot deck.pptx --json                  # machine-readable output
 }
 ```
 
-One tool, `render_pptx`: pass a `.pptx` path, get the slides back as MCP image
-content (plus a JSON summary). Supports `slide`, `width`, `dpr`, `format`,
-`quality`, `long`, `columns`, `gap`, `bg`, `fonts`, `cjkFallback`.
+Two tools:
+
+- `render_pptx`: pass a `.pptx` path, get the slides back as MCP image content
+  (plus a JSON summary). Supports `slide`, `width`, `dpr`, `format`, `quality`,
+  `long`, `columns`, `gap`, `bg`, `fonts`, `cjkFallback`.
+- `get_pptx_metadata`: pass a `.pptx` path, get back the `PptxMetadata` JSON —
+  slide size, aspect ratio, slide count, and per-slide title, speaker notes,
+  hidden flag and comment count. Nothing is rendered, so it is cheap to call first.
 
 ## Options (`RenderOptions`)
 

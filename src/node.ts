@@ -16,9 +16,12 @@ import {
   type PptxPresentationSession,
 } from "@silurus/ooxml/node";
 import {
+  buildMetadata,
   renderWithBackend,
   type Backend,
   type BackendSession,
+  type MetadataSlideInput,
+  type PptxMetadata,
   type RenderOptions,
   type RenderedImage,
   type ShotCanvas,
@@ -37,9 +40,12 @@ export {
   normalizeFormat,
   resolveSlides,
   type ImageFormat,
+  type PptxMetadata,
   type RenderOptions,
   type RenderedImage,
+  type SlideMetadata,
   type SlideSelector,
+  type SlideSize,
 } from "./core.js";
 
 type PptxSlide = Parameters<PptxPresentationSession["renderSlide"]>[1];
@@ -167,4 +173,36 @@ export async function renderPptxFile(
 ): Promise<RenderedImage[]> {
   const bytes = new Uint8Array(await readFile(input));
   return renderPptx(bytes, options);
+}
+
+/**
+ * Read a .pptx's metadata — slide size, slide count, and per-slide title /
+ * speaker notes / hidden flag / comment count — without rendering anything.
+ *
+ * @example
+ * import { getPptxMetadataFile } from "pptx-shot";
+ *
+ * const meta = await getPptxMetadataFile("deck.pptx");
+ * console.log(meta.slideCount, meta.slideWidth.inch, meta.aspectRatio);
+ * console.log(meta.slides[0].title, meta.slides[0].notes);
+ */
+export async function getPptxMetadata(bytes: Uint8Array): Promise<PptxMetadata> {
+  const session = await openPptxPresentation(bytes);
+  try {
+    const slides: MetadataSlideInput[] = [];
+    for await (const slide of session.slides()) slides.push(slide);
+    return buildMetadata({
+      slideWidthEmu: session.slideWidth,
+      slideHeightEmu: session.slideHeight,
+      slides,
+    });
+  } finally {
+    await session.close();
+  }
+}
+
+/** Read a .pptx from disk and return its metadata. */
+export async function getPptxMetadataFile(input: string): Promise<PptxMetadata> {
+  const bytes = new Uint8Array(await readFile(input));
+  return getPptxMetadata(bytes);
 }
