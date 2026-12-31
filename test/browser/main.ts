@@ -33,6 +33,12 @@ declare global {
 
     const meta = await getPptxMetadata(bytes);
 
+    // The browser entry picks the title by font size only (no placeholder info),
+    // so on deck-edits.pptx — where slide 1's title placeholder is the 18pt
+    // subtitle and a 36pt block also exists — it must NOT pick the placeholder.
+    const editsBytes = new Uint8Array(await (await fetch("/deck-edits.pptx")).arrayBuffer());
+    const edits = await getPptxMetadata(editsBytes);
+
     window.__result = {
       ok: true,
       count: images.length,
@@ -51,7 +57,13 @@ declare global {
         titles: meta.slides.map((slide) => slide.title),
         notesHasHook: (meta.slides[0]?.notes ?? "").includes("[Hook]"),
         hidden: meta.slides[0]?.hidden,
-        comments: meta.slides[0]?.comments,
+        commentCount: meta.slides[0]?.commentCount,
+      },
+      edits: {
+        title: edits.slides[0]?.title,
+        commentCount: edits.slides[0]?.commentCount,
+        hidden: edits.slides[1]?.hidden,
+        slide3Hidden: edits.slides[2]?.hidden,
       },
     };
   } catch (err) {

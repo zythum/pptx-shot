@@ -194,6 +194,7 @@ export async function getPptxMetadata(bytes: Uint8Array): Promise<PptxMetadata> 
     return buildMetadata({
       slideWidthEmu: session.slideWidth,
       slideHeightEmu: session.slideHeight,
+      slideCount: session.slideCount,
       slides,
     });
   } finally {

@@ -64,7 +64,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:node && npm run test:browser",
-    "test:node": "node test/node/verify.mjs",
+    "test:node": "node test/node/verify.mjs && node test/node/metadata.mjs",
     "test:browser": "node test/browser/verify.mjs",
     "prepublishOnly": "npm run build"
   },

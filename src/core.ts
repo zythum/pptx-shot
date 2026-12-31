@@ -209,8 +209,8 @@ export interface SlideMetadata {
   notes: string | null;
   /** Hidden slides still render on request, but are skipped in a slideshow. */
   hidden: boolean;
-  /** Number of review comments anchored to the slide. */
-  comments: number;
+  /** Review comments anchored to the slide. */
+  commentCount: number;
 }
 
 export interface PptxMetadata {
@@ -231,7 +231,10 @@ export interface TitleCandidate {
 
 /** Structural view of a parsed slide — just what metadata needs. */
 export interface MetadataSlideInput {
-  /** Pre-resolved title; when omitted the title is derived from `elements`. */
+  /**
+   * Pre-resolved title (the browser entry resolves it from laid-out text runs).
+   * `undefined` → derive from `elements`; `null` → the slide has no title.
+   */
   title?: string | null;
   notes?: string | null;
   hidden?: boolean;
@@ -269,13 +272,13 @@ function round(value: number, digits: number): number {
 }
 
 /** Convert an OOXML EMU length into pt / inch / cm / CSS px. */
-export function toSlideSize(emu: number): SlideSize {
+function toSlideSize(emu: number): SlideSize {
   return {
     emu,
-    pt: round(emu / EMU_PER_POINT, 2),
+    pt: round(emu / EMU_PER_POINT, 3),
     inch: round(emu / EMU_PER_INCH, 3),
-    cm: round(emu / (EMU_PER_INCH / 2.54), 2),
-    px: round((emu / EMU_PER_INCH) * PX_PER_INCH, 2),
+    cm: round(emu / (EMU_PER_INCH / 2.54), 3),
+    px: round((emu / EMU_PER_INCH) * PX_PER_INCH, 3),
   };
 }
 
@@ -347,6 +350,8 @@ function metadataNotes(notes: string | null | undefined): string | null {
 export interface MetadataInput {
   slideWidthEmu: number;
   slideHeightEmu: number;
+  /** Slide count reported by the parser — cross-checked against `slides`. */
+  slideCount?: number;
   /** Parsed slides, in deck order. */
   slides: readonly MetadataSlideInput[];
 }
@@ -354,14 +359,22 @@ export interface MetadataInput {
 /** Assemble deck metadata from parsed slides (shared by the Node and browser entries). */
 export function buildMetadata(input: MetadataInput): PptxMetadata {
   const { slideWidthEmu, slideHeightEmu, slides } = input;
+  const slideCount = input.slideCount ?? slides.length;
+
   if (!(slideWidthEmu > 0) || !(slideHeightEmu > 0)) {
     throw new Error(
       `The presentation has no usable slide size (${slideWidthEmu}×${slideHeightEmu} EMU)`,
     );
   }
+  if (slideCount === 0) throw new Error("The presentation contains no slides");
+  if (slides.length !== slideCount) {
+    throw new Error(
+      `Only ${slides.length} of ${slideCount} slides could be read — refusing to report partial metadata`,
+    );
+  }
 
   return {
-    slideCount: slides.length,
+    slideCount,
     slideWidth: toSlideSize(slideWidthEmu),
     slideHeight: toSlideSize(slideHeightEmu),
     aspectRatio: round(slideWidthEmu / slideHeightEmu, 4),
@@ -370,7 +383,7 @@ export function buildMetadata(input: MetadataInput): PptxMetadata {
       title: slide.title === undefined ? slideTitle(slide) : slide.title,
       notes: metadataNotes(slide.notes),
       hidden: Boolean(slide.hidden),
-      comments: slide.comments?.length ?? 0,
+      commentCount: slide.comments?.length ?? 0,
     })),
   };
 }

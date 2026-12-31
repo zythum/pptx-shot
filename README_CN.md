@@ -56,11 +56,12 @@ meta.slideCount; // 8
 meta.slideWidth.inch; // 13.333   （还有 .emu / .pt / .cm / .px）
 meta.slideHeight.inch; // 7.5
 meta.aspectRatio; // 1.7778
-meta.slides[0]; // { slide: 1, title: "...", notes: "...", hidden: false, comments: 0 }
+meta.slides[0]; // { slide: 1, title: "...", notes: "...", hidden: false, commentCount: 0 }
 ```
 
 `getPptxMetadataFile("deck.pptx")` 是省掉"读文件"这一步的便捷写法。`title` 取标题占位符的
-文本，没有占位符时取该页字号最大的文本块；`notes` 是演讲者备注原文（没有备注时为 `null`）。
+文本，没有占位符时取该页字号最大的文本块；`notes` 是演讲者备注原文（没有备注时为 `null`）；
+`commentCount` 是该页挂的批注条数。
 
 ## 浏览器
 
@@ -79,8 +80,10 @@ const url = URL.createObjectURL(new Blob([images[0].data], { type: "image/jpeg" 
 这个入口不引用任何 Node 内置模块。字体通过 `fonts` 选项原样传给 `@silurus/ooxml`
 （`googleFonts()`、`fontFiles()` 等）。
 
-浏览器里同样可以读 metadata：`await getPptxMetadata(bytes)` 返回同一个 `PptxMetadata`
-对象（为了拿到标题文本，它会把每页排版一遍）。
+浏览器里同样可以读 metadata：`await getPptxMetadata(bytes)` 返回 `PptxMetadata`
+对象（为了拿到文本，它会把每页排版一遍）。有一处差异：浏览器端 `title` 只按字号选 ——
+`@silurus/ooxml/pptx` 不暴露占位符类型 —— 所以当某页的标题占位符字号不是最大时，
+浏览器给出的 `title` 可能和 Node 端不同。
 
 底层用的是 `@silurus/ooxml/pptx` 的浏览器构建：解析器以 `.wasm` 资源形式提供，
 通过 `new URL(..., import.meta.url)` 解析，并在 Worker 中运行。打包器的注意事项
@@ -126,7 +129,7 @@ npx pptx-shot meta deck.pptx --json   # 全部字段，含完整备注文本
 ```
 deck.pptx
   8 slides · 13.333 × 7.5 in · 16:9
-  1280 × 720 px · 960 × 540 pt · 33.87 × 19.05 cm
+  1280 × 720 px · 960 × 540 pt · 33.867 × 19.05 cm
 
    1  Getting Started with pptxgen-ts-starter
       notes: [Hook] Welcome—this entire presentation is generated from JSX and TypeS…  (9 lines)
@@ -135,7 +138,7 @@ deck.pptx
 ```
 
 `--json` 输出 `{ file, slideCount, slideWidth, slideHeight, aspectRatio, slides }`，
-每页是 `{ slide, title, notes, hidden, comments }`，每种长度都带 `emu / pt / inch / cm / px`。
+每页是 `{ slide, title, notes, hidden, commentCount }`，每种长度都带 `emu / pt / inch / cm / px`。
 
 ## MCP
 

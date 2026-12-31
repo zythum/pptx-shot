@@ -225,12 +225,30 @@ function aspectLabel(width: number, height: number): string {
   return `${(width / height).toFixed(2)}:1`;
 }
 
+/** Report a bad invocation (unknown flag, extra argument) and exit. */
+function exitWithUsage(err: unknown): never {
+  console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
+  console.error("Run with --help for usage.");
+  process.exit(1);
+}
+
+/** Report a failed run (bad input, parse error) and exit. */
+function fail(title: string, err: unknown): never {
+  const error = err instanceof Error ? err : new Error(String(err));
+  console.error(`✖ ${title}`);
+  console.error("  Error:", error.message);
+  if (error.stack) console.error("  Stack:", error.stack);
+  process.exit(1);
+}
+
 const NOTES_PREVIEW_WIDTH = 72;
 
 function slideSummaryLines(slide: SlideMetadata): string[] {
   const markers: string[] = [];
   if (slide.hidden) markers.push("hidden");
-  if (slide.comments > 0) markers.push(`${slide.comments} comment${slide.comments === 1 ? "" : "s"}`);
+  if (slide.commentCount > 0) {
+    markers.push(`${slide.commentCount} comment${slide.commentCount === 1 ? "" : "s"}`);
+  }
 
   const head = `  ${String(slide.slide).padStart(2)}  ${slide.title ?? "(untitled)"}`;
   const lines = [markers.length ? `${head}  [${markers.join(", ")}]` : head];
@@ -276,9 +294,7 @@ async function runMeta(argv: string[]): Promise<void> {
   try {
     parsed = parseMetaCli(argv);
   } catch (err) {
-    console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
-    console.error("Run with --help for usage.");
-    process.exit(1);
+    exitWithUsage(err);
   }
 
   if (parsed.help) {
@@ -302,11 +318,7 @@ async function runMeta(argv: string[]): Promise<void> {
       printMetadata(inputAbs, meta);
     }
   } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.error("✖ Failed to read PPTX metadata");
-    console.error("  Error:", error.message);
-    if (error.stack) console.error("  Stack:", error.stack);
-    process.exit(1);
+    fail("Failed to read PPTX metadata", err);
   }
 }
 
@@ -376,9 +388,7 @@ async function main(): Promise<void> {
   try {
     parsed = parseCli(argv);
   } catch (err) {
-    console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
-    console.error("Run with --help for usage.");
-    process.exit(1);
+    exitWithUsage(err);
   }
 
   if (parsed.help) {
@@ -462,11 +472,7 @@ async function main(): Promise<void> {
       });
     }
   } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.error("✖ Failed to screenshot PPTX");
-    console.error("  Error:", error.message);
-    if (error.stack) console.error("  Stack:", error.stack);
-    process.exit(1);
+    fail("Failed to screenshot PPTX", err);
   }
 }
 

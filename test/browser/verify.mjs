@@ -64,8 +64,24 @@ try {
     throw new Error(`Unexpected slide 1 title "${meta.titles[0]}"`);
   }
   if (!meta.notesHasHook) throw new Error("Slide 1 notes did not come back from the browser");
-  if (meta.hidden !== false || meta.comments !== 0) {
-    throw new Error(`Unexpected slide 1 flags hidden=${meta.hidden} comments=${meta.comments}`);
+  if (meta.hidden !== false || meta.commentCount !== 0) {
+    throw new Error(
+      `Unexpected slide 1 flags hidden=${meta.hidden} commentCount=${meta.commentCount}`,
+    );
+  }
+
+  // deck-edits.pptx: the browser picks the title by font size (36pt block), not
+  // the 18pt title placeholder the Node entry honours — that divergence is the
+  // documented behaviour, so pin it here.
+  const edits = result.edits;
+  if (!edits) throw new Error("deck-edits.pptx metadata missing");
+  if (edits.title !== "Getting Started with pptxgen-ts-starter") {
+    throw new Error(`Unexpected deck-edits title "${edits.title}"`);
+  }
+  if (edits.commentCount !== 2) throw new Error(`Unexpected commentCount ${edits.commentCount}`);
+  if (edits.hidden !== true) throw new Error(`Slide 2 should be hidden, got ${edits.hidden}`);
+  if (edits.slide3Hidden !== false) {
+    throw new Error(`Slide 3 should not be hidden, got ${edits.slide3Hidden}`);
   }
 
   console.log("✔ browser smoke passed");

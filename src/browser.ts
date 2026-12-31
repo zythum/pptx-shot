@@ -154,7 +154,8 @@ export async function renderPptx(
 /* ------------------------------------------------------------------ */
 
 /** Browser layout reports text as flat runs — group them per element so the
- *  title heuristic ("biggest font wins") matches the Node entry. */
+ *  title heuristic ("biggest font wins") matches the Node entry's font-size
+ *  rule. OOXML runs concatenate without separators, so join with "". */
 function titleCandidatesFromRuns(runs: readonly PptxTextRunInfo[]): TitleCandidate[] {
   const groups = new Map<string, PptxTextRunInfo[]>();
   runs.forEach((run, index) => {
@@ -166,11 +167,12 @@ function titleCandidatesFromRuns(runs: readonly PptxTextRunInfo[]): TitleCandida
 
   const candidates: TitleCandidate[] = [];
   for (const group of groups.values()) {
-    const fontSize = Math.max(...group.map((run) => run.fontSize));
-    const text = group
-      .filter((run) => run.fontSize === fontSize)
-      .map((run) => run.text)
-      .join(" ");
+    let fontSize = 0;
+    for (const run of group) fontSize = Math.max(fontSize, run.fontSize);
+    let text = "";
+    for (const run of group) {
+      if (run.fontSize === fontSize) text += run.text;
+    }
     candidates.push({ text, fontSize });
   }
   return candidates;
@@ -179,6 +181,11 @@ function titleCandidatesFromRuns(runs: readonly PptxTextRunInfo[]): TitleCandida
 /**
  * Read a .pptx's metadata in the browser — slide size, slide count, and
  * per-slide title / speaker notes / hidden flag / comment count.
+ *
+ * Note: the title is picked by font size only. `@silurus/ooxml/pptx` does not
+ * expose placeholder kinds, so a deck whose title placeholder is smaller than
+ * another text block can get a different `title` here than in the Node entry.
+ * Each slide is laid out once to collect its text runs.
  */
 export async function getPptxMetadata(bytes: Uint8Array): Promise<PptxMetadata> {
   const buffer = bytes.buffer.slice(
@@ -201,6 +208,7 @@ export async function getPptxMetadata(bytes: Uint8Array): Promise<PptxMetadata> 
     return buildMetadata({
       slideWidthEmu: presentation.slideWidth,
       slideHeightEmu: presentation.slideHeight,
+      slideCount: presentation.slideCount,
       slides,
     });
   } finally {

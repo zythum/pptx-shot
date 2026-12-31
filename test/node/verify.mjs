@@ -47,10 +47,29 @@ assert.deepEqual(
 );
 assert.match(meta.slides[0].notes ?? "", /\[Hook\]/);
 assert.equal(meta.slides[0].hidden, false);
-assert.equal(meta.slides[0].comments, 0);
+assert.equal(meta.slides[0].commentCount, 0);
 
 assert.deepEqual(await getPptxMetadataFile(fixture), meta);
 await assert.rejects(() => getPptxMetadata(new Uint8Array([1, 2, 3])));
+
+/* ── Metadata: title placeholder, hidden slide, comments ─────── */
+// deck-edits.pptx = deck.pptx with <p:ph type="title"/> on slide 1's 18pt
+// subtitle shape (a 36pt block still exists), slide 2 hidden, 2 comments on 1.
+const edits = await getPptxMetadataFile(path.join(here, "../fixtures/deck-edits.pptx"));
+
+assert.equal(edits.slideCount, 8);
+assert.equal(edits.slides[0].title, "Build PowerPoint Presentations with JSX + TypeScript");
+assert.equal(edits.slides[0].commentCount, 2);
+assert.equal(edits.slides[0].hidden, false);
+assert.equal(edits.slides[1].title, "Agenda");
+assert.equal(edits.slides[1].hidden, true);
+assert.equal(edits.slides[1].commentCount, 0);
+assert.equal(edits.slides[2].hidden, false);
+// Everything else is untouched by the edits.
+assert.deepEqual(
+  edits.slides.slice(2).map((slide) => slide.title),
+  ["Text Elements", "Layout & Cards", "Shapes", "Table", "Chart", "Get Started Now"],
+);
 
 /* ── Per-slide ───────────────────────────────────────────────── */
 const images = await renderPptx(bytes, {
