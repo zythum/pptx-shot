@@ -1,6 +1,6 @@
 {
   "name": "pptx-shot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Render PowerPoint (.pptx) slides to images — Node, browser, CLI and MCP. No LibreOffice, no headless browser.",
   "keywords": [
     "pptx",
