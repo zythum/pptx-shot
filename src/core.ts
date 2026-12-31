@@ -430,9 +430,17 @@ export async function renderWithBackend(
 
   try {
     const slideCount = session.slideCount;
-    if (slideCount <= 0) throw new Error("The presentation contains no slides");
-
     const indices = resolveSlides(options.slide, slideCount);
+
+    // An empty deck renders to nothing. `long` is the exception: there is no
+    // meaningful stitched image to produce, so it stays an error.
+    if (indices.length === 0) {
+      if (options.long) {
+        throw new Error("Cannot stitch a long image — the presentation contains no slides");
+      }
+      return [];
+    }
+
     const aspect = session.slideHeight / session.slideWidth;
     const tileW = Math.round(width * dpr);
     const tileH = Math.round(width * aspect * dpr);

@@ -189,6 +189,7 @@ deck.pptx
 - 渲染保真度来自 [`@silurus/ooxml`](https://github.com/yukiyokotani/office-open-xml-viewer)（MIT）——
   和它的浏览器查看器是同一套引擎。
 - 长图单边上限 32767px（Skia 表面限制），超过 16384px 会给出警告。
+- 没有内容的 deck（0 页）渲染结果是 `[]`；`--long` 仍会报错 —— 没有可拼接的页面。
 
 ## 开发
 

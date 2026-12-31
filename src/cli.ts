@@ -467,6 +467,7 @@ async function main(): Promise<void> {
         ),
       );
     } else {
+      if (images.length === 0) console.log("(no slides)");
       images.forEach((image, index) => {
         const rel = path.relative(cwd, files[index]!);
         console.log(`✔ ${rel}  ${image.width}×${image.height}  (slide ${image.slides.join(", ")})`);

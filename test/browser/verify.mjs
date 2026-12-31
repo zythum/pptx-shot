@@ -94,6 +94,12 @@ try {
   if (result.empty.slideWidthInch !== 13.333) {
     throw new Error(`Empty deck slide width should still be 13.333in, got ${result.empty.slideWidthInch}`);
   }
+  if (result.empty.rendered !== 0) {
+    throw new Error(`Empty deck should render 0 images, got ${result.empty.rendered}`);
+  }
+  if (!/no slides/.test(result.empty.longError)) {
+    throw new Error(`Empty deck + long should error, got "${result.empty.longError}"`);
+  }
 
   console.log("✔ browser smoke passed");
 } finally {

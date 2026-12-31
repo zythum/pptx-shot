@@ -42,6 +42,13 @@ declare global {
     // An empty deck (no slides) must resolve, not throw.
     const emptyBytes = new Uint8Array(await (await fetch("/deck-empty.pptx")).arrayBuffer());
     const empty = await getPptxMetadata(emptyBytes);
+    const emptyImages = await renderPptx(emptyBytes, { width: 480, dpr: 1, format: "png" });
+    let emptyLongError = "";
+    try {
+      await renderPptx(emptyBytes, { long: true });
+    } catch (err) {
+      emptyLongError = err instanceof Error ? err.message : String(err);
+    }
 
     window.__result = {
       ok: true,
@@ -73,6 +80,8 @@ declare global {
         slideCount: empty.slideCount,
         slides: empty.slides.length,
         slideWidthInch: empty.slideWidth.inch,
+        rendered: emptyImages.length,
+        longError: emptyLongError,
       },
     };
   } catch (err) {

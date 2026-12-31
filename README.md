@@ -194,6 +194,7 @@ Two tools:
 - Rendering fidelity comes from [`@silurus/ooxml`](https://github.com/yukiyokotani/office-open-xml-viewer)
   (MIT) — the same engine as its browser viewer.
 - Long images cap at 32767px per side (Skia surface limit). Above 16384px a warning is emitted.
+- An empty deck (no slides) renders to `[]`; `--long` still errors — there is nothing to stitch.
 
 ## Development
 

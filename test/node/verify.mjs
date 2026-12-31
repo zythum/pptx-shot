@@ -81,6 +81,12 @@ assert.equal(empty.slideWidth.inch, 13.333);
 assert.equal(empty.slideHeight.inch, 7.5);
 assert.equal(empty.aspectRatio, 1.7778);
 
+/* ── Empty deck renders to nothing; --long still errors ──────── */
+const emptyBytes = new Uint8Array(await readFile(path.join(here, "../fixtures/deck-empty.pptx")));
+assert.deepEqual(await renderPptx(emptyBytes, { width: 480, dpr: 1, format: "png" }), []);
+await assert.rejects(() => renderPptx(emptyBytes, { long: true }), /no slides/);
+await assert.rejects(() => renderPptx(emptyBytes, { slide: "1" }), /out of range/);
+
 /* ── Per-slide ───────────────────────────────────────────────── */
 const images = await renderPptx(bytes, {
   slide: "1-2",
