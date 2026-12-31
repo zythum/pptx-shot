@@ -181,6 +181,24 @@ deck.pptx
 
 `renderPptx` 返回 `RenderedImage[]`：`{ data: Uint8Array, format, width, height, slides }`。
 
+## 边界情况
+
+空 deck（合法 `.pptx`，但 `<p:sldIdLst/>` 是空的）**不算报错**：
+
+| 情况 | 行为 |
+|---|---|
+| 空 deck → `getPptxMetadata` / `pptx-shot meta` | `slideCount: 0`、`slides: []`；照常报尺寸。连 `<p:sldSz>` 都没有时尺寸为 `0`、`aspectRatio: 0` |
+| 空 deck → `renderPptx` / `pptx-shot deck.pptx` | `[]`；`--json` 输出 `{"images": []}`，文本输出 `(no slides)`，退出码 `0` |
+| 空 deck → `long` | 一张同尺寸的空白图（只铺 `bg` 底色，`slides: []`）；CLI 显示 `(blank page)` |
+| 空 deck + 显式 `slide` 选择器 | `Slide 1 is out of range — the deck has 0 slides` |
+| 页里没有文字 / 没有备注 | `title: null`、`notes: null`、`commentCount: 0`、`hidden: false` |
+| 备注只有空白字符 | `notes: null`；非空备注原样保留 |
+| 隐藏页 | `renderPptx` 照样渲染；metadata 里 `hidden: true` |
+| 只解析出 M 页里的 N 页 | metadata 抛 `Only N of M slides could be read`，不静默少报 |
+| 有页但没有可用尺寸 | metadata 抛 `The presentation has no usable slide size` |
+| title：Node / CLI / MCP 与浏览器 | Node/CLI/MCP 优先 `title`/`ctrTitle` 占位符，否则取字号最大的文本块；浏览器只有字号信息，两边可能不同（见[浏览器](#浏览器)） |
+| `long` 尺寸上限 | 单边超过 32767px 直接抛错（Skia 表面限制）；超过 16384px 给出警告 |
+
 ## 注意
 
 - **字体很关键。** 注册 deck 用到的字体（Node：`.ttf`/`.otf`/`.woff` 路径；浏览器：
@@ -188,8 +206,6 @@ deck.pptx
   不支持 `.woff2`。
 - 渲染保真度来自 [`@silurus/ooxml`](https://github.com/yukiyokotani/office-open-xml-viewer)（MIT）——
   和它的浏览器查看器是同一套引擎。
-- 长图单边上限 32767px（Skia 表面限制），超过 16384px 会给出警告。
-- 没有内容的 deck（0 页）渲染结果是 `[]`；`--long` 给一张同尺寸的空白页。
 
 ## 开发
 

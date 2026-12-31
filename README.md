@@ -186,6 +186,24 @@ Two tools:
 
 `renderPptx` resolves to `RenderedImage[]`: `{ data: Uint8Array, format, width, height, slides }`.
 
+## Edge cases
+
+An empty deck (a valid `.pptx` whose `<p:sldIdLst/>` is empty) is **not** an error:
+
+| Situation | Behaviour |
+|---|---|
+| Empty deck → `getPptxMetadata` / `pptx-shot meta` | `slideCount: 0`, `slides: []`; the reported slide size is kept. A deck that also has no `<p:sldSz>` reports sizes of `0` and `aspectRatio: 0` |
+| Empty deck → `renderPptx` / `pptx-shot deck.pptx` | `[]`; `--json` prints `{"images": []}`, text output prints `(no slides)`, exit code `0` |
+| Empty deck → `long` | one blank image at slide size (just the `bg` fill, `slides: []`); CLI prints `(blank page)` |
+| Empty deck + explicit `slide` selector | `Slide 1 is out of range — the deck has 0 slides` |
+| Slide with no text / notes | `title: null`, `notes: null`, `commentCount: 0`, `hidden: false` |
+| Whitespace-only notes | `notes: null`; non-blank notes are kept verbatim |
+| Hidden slide | still rendered by `renderPptx`; `hidden: true` in the metadata |
+| Only N of M slides could be read | metadata throws `Only N of M slides could be read` instead of under-reporting |
+| Slides exist but no usable slide size | metadata throws `The presentation has no usable slide size` |
+| Title: Node / CLI / MCP vs browser | Node/CLI/MCP prefer the `title`/`ctrTitle` placeholder, else the largest-font text block; the browser entry only has font sizes, so the two can differ (see [Browser](#browser)) |
+| `long` image bounds | above 32767px per side throws (Skia surface limit); above 16384px a warning is emitted |
+
 ## Notes
 
 - **Fonts matter.** Register the fonts the deck uses (Node: `.ttf`/`.otf`/`.woff` paths;
@@ -193,8 +211,6 @@ Two tools:
   line breaks / overflow no longer match the design. `.woff2` is not supported.
 - Rendering fidelity comes from [`@silurus/ooxml`](https://github.com/yukiyokotani/office-open-xml-viewer)
   (MIT) — the same engine as its browser viewer.
-- Long images cap at 32767px per side (Skia surface limit). Above 16384px a warning is emitted.
-- An empty deck (no slides) renders to `[]`; `--long` gives one blank slide-sized image.
 
 ## Development
 
