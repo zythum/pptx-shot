@@ -43,12 +43,12 @@ declare global {
     const emptyBytes = new Uint8Array(await (await fetch("/deck-empty.pptx")).arrayBuffer());
     const empty = await getPptxMetadata(emptyBytes);
     const emptyImages = await renderPptx(emptyBytes, { width: 480, dpr: 1, format: "png" });
-    let emptyLongError = "";
-    try {
-      await renderPptx(emptyBytes, { long: true });
-    } catch (err) {
-      emptyLongError = err instanceof Error ? err.message : String(err);
-    }
+    const emptyLong = await renderPptx(emptyBytes, {
+      long: true,
+      width: 480,
+      dpr: 1,
+      format: "png",
+    });
 
     window.__result = {
       ok: true,
@@ -81,7 +81,12 @@ declare global {
         slides: empty.slides.length,
         slideWidthInch: empty.slideWidth.inch,
         rendered: emptyImages.length,
-        longError: emptyLongError,
+        long: {
+          count: emptyLong.length,
+          slides: emptyLong[0]?.slides ?? null,
+          width: emptyLong[0]?.width ?? null,
+          height: emptyLong[0]?.height ?? null,
+        },
       },
     };
   } catch (err) {

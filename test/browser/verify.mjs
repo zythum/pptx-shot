@@ -97,8 +97,13 @@ try {
   if (result.empty.rendered !== 0) {
     throw new Error(`Empty deck should render 0 images, got ${result.empty.rendered}`);
   }
-  if (!/no slides/.test(result.empty.longError)) {
-    throw new Error(`Empty deck + long should error, got "${result.empty.longError}"`);
+  const blank = result.empty.long;
+  if (blank.count !== 1) throw new Error(`Empty deck + long should give 1 blank page, got ${blank.count}`);
+  if (JSON.stringify(blank.slides) !== "[]") {
+    throw new Error(`Blank page should list no slides, got ${JSON.stringify(blank.slides)}`);
+  }
+  if (blank.width !== 480 || blank.height !== 270) {
+    throw new Error(`Blank page should be 480x270, got ${blank.width}x${blank.height}`);
   }
 
   console.log("✔ browser smoke passed");

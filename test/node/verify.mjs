@@ -81,10 +81,18 @@ assert.equal(empty.slideWidth.inch, 13.333);
 assert.equal(empty.slideHeight.inch, 7.5);
 assert.equal(empty.aspectRatio, 1.7778);
 
-/* ── Empty deck renders to nothing; --long still errors ──────── */
+/* ── Empty deck: [] per-slide; --long → one blank page ───────── */
 const emptyBytes = new Uint8Array(await readFile(path.join(here, "../fixtures/deck-empty.pptx")));
 assert.deepEqual(await renderPptx(emptyBytes, { width: 480, dpr: 1, format: "png" }), []);
-await assert.rejects(() => renderPptx(emptyBytes, { long: true }), /no slides/);
+
+const blank = await renderPptx(emptyBytes, { long: true, width: 480, dpr: 1, format: "png" });
+assert.equal(blank.length, 1);
+assert.deepEqual(blank[0].slides, []);
+assert.equal(blank[0].width, 480);
+assert.equal(blank[0].height, 270);
+assert.equal(blank[0].format, "png");
+assert.deepEqual(Array.from(blank[0].data.slice(0, 8)), PNG_SIGNATURE);
+
 await assert.rejects(() => renderPptx(emptyBytes, { slide: "1" }), /out of range/);
 
 /* ── Per-slide ───────────────────────────────────────────────── */

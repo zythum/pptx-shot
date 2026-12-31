@@ -470,7 +470,8 @@ async function main(): Promise<void> {
       if (images.length === 0) console.log("(no slides)");
       images.forEach((image, index) => {
         const rel = path.relative(cwd, files[index]!);
-        console.log(`✔ ${rel}  ${image.width}×${image.height}  (slide ${image.slides.join(", ")})`);
+        const label = image.slides.length ? `slide ${image.slides.join(", ")}` : "blank page";
+        console.log(`✔ ${rel}  ${image.width}×${image.height}  (${label})`);
       });
     }
   } catch (err) {
