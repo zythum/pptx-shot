@@ -214,10 +214,11 @@ export interface SlideMetadata {
 }
 
 export interface PptxMetadata {
+  /** 0 for a valid but empty presentation (no slides is not an error). */
   slideCount: number;
   slideWidth: SlideSize;
   slideHeight: SlideSize;
-  /** slideWidth / slideHeight — 1.7778 for 16:9. */
+  /** slideWidth / slideHeight — 1.7778 for 16:9; 0 when the deck reports no size. */
   aspectRatio: number;
   slides: SlideMetadata[];
 }
@@ -361,23 +362,26 @@ export function buildMetadata(input: MetadataInput): PptxMetadata {
   const { slideWidthEmu, slideHeightEmu, slides } = input;
   const slideCount = input.slideCount ?? slides.length;
 
-  if (!(slideWidthEmu > 0) || !(slideHeightEmu > 0)) {
-    throw new Error(
-      `The presentation has no usable slide size (${slideWidthEmu}×${slideHeightEmu} EMU)`,
-    );
-  }
-  if (slideCount === 0) throw new Error("The presentation contains no slides");
   if (slides.length !== slideCount) {
     throw new Error(
       `Only ${slides.length} of ${slideCount} slides could be read — refusing to report partial metadata`,
     );
   }
 
+  // An empty deck is not an error: report 0 slides. Its slide size is still
+  // used when the file has one; a deck with no size at all reports zeros.
+  const hasSize = slideWidthEmu > 0 && slideHeightEmu > 0;
+  if (!hasSize && slideCount > 0) {
+    throw new Error(
+      `The presentation has no usable slide size (${slideWidthEmu}×${slideHeightEmu} EMU)`,
+    );
+  }
+
   return {
     slideCount,
-    slideWidth: toSlideSize(slideWidthEmu),
-    slideHeight: toSlideSize(slideHeightEmu),
-    aspectRatio: round(slideWidthEmu / slideHeightEmu, 4),
+    slideWidth: toSlideSize(hasSize ? slideWidthEmu : 0),
+    slideHeight: toSlideSize(hasSize ? slideHeightEmu : 0),
+    aspectRatio: hasSize ? round(slideWidthEmu / slideHeightEmu, 4) : 0,
     slides: slides.map((slide, index) => ({
       slide: index + 1,
       title: slide.title === undefined ? slideTitle(slide) : slide.title,

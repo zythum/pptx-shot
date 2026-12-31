@@ -63,6 +63,7 @@ meta.slides[0]; // { slide: 1, title: "...", notes: "...", hidden: false, commen
 title-placeholder text when the slide has one, else the largest-font text block;
 `notes` is the speaker notes verbatim (`null` when the slide has none);
 `commentCount` is the number of review comments anchored to the slide.
+A deck with no slides is not an error: `slideCount` is `0` and `slides` is `[]`.
 
 ## Browser
 

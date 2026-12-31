@@ -61,7 +61,8 @@ meta.slides[0]; // { slide: 1, title: "...", notes: "...", hidden: false, commen
 
 `getPptxMetadataFile("deck.pptx")` 是省掉"读文件"这一步的便捷写法。`title` 取标题占位符的
 文本，没有占位符时取该页字号最大的文本块；`notes` 是演讲者备注原文（没有备注时为 `null`）；
-`commentCount` 是该页挂的批注条数。
+`commentCount` 是该页挂的批注条数。没有内容的 deck 不算错误：`slideCount` 为 `0`，
+`slides` 为空数组。
 
 ## 浏览器
 

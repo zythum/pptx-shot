@@ -84,6 +84,17 @@ try {
     throw new Error(`Slide 3 should not be hidden, got ${edits.slide3Hidden}`);
   }
 
+  // An empty deck (0 slides) must resolve rather than throw.
+  if (!result.empty) throw new Error("empty deck metadata missing");
+  if (result.empty.slideCount !== 0 || result.empty.slides !== 0) {
+    throw new Error(
+      `Empty deck should report 0 slides, got ${result.empty.slideCount}/${result.empty.slides}`,
+    );
+  }
+  if (result.empty.slideWidthInch !== 13.333) {
+    throw new Error(`Empty deck slide width should still be 13.333in, got ${result.empty.slideWidthInch}`);
+  }
+
   console.log("✔ browser smoke passed");
 } finally {
   await browser?.close();

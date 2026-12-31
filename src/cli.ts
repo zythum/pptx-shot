@@ -283,6 +283,7 @@ function printMetadata(inputAbs: string, meta: PptxMetadata): void {
   const lines = [path.basename(inputAbs)];
   for (const line of sizeSummary(meta)) lines.push(`  ${line}`);
   lines.push("");
+  if (meta.slides.length === 0) lines.push("  (no slides)");
   for (const slide of meta.slides) lines.push(...slideSummaryLines(slide));
   console.log(lines.join("\n"));
 }

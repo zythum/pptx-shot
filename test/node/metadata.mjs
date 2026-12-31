@@ -162,10 +162,25 @@ const meta = (slides, extra = {}) =>
   );
 }
 
+/* ── Empty deck: no slides is not an error ───────────────────── */
+{
+  const empty = meta([], { slideCount: 0 });
+  assert.equal(empty.slideCount, 0);
+  assert.deepEqual(empty.slides, []);
+  assert.deepEqual(empty.slideWidth, { emu: W, pt: 960, inch: 13.333, cm: 33.867, px: 1280 });
+  assert.equal(empty.aspectRatio, 1.7778);
+
+  // An empty deck that also reports no slide size reports zeros instead of throwing.
+  const sizeless = meta([], { slideCount: 0, slideWidthEmu: 0, slideHeightEmu: 0 });
+  assert.equal(sizeless.slideCount, 0);
+  assert.deepEqual(sizeless.slides, []);
+  assert.deepEqual(sizeless.slideWidth, { emu: 0, pt: 0, inch: 0, cm: 0, px: 0 });
+  assert.equal(sizeless.aspectRatio, 0);
+}
+
 /* ── Validation ──────────────────────────────────────────────── */
 assert.throws(() => meta([{}], { slideWidthEmu: 0 }), /no usable slide size/);
 assert.throws(() => meta([{}], { slideHeightEmu: 0 }), /no usable slide size/);
-assert.throws(() => meta([]), /contains no slides/);
 assert.throws(() => meta([{}], { slideCount: 3 }), /Only 1 of 3 slides/);
 assert.doesNotThrow(() => meta([{}, {}], { slideCount: 2 }));
 

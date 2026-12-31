@@ -39,6 +39,10 @@ declare global {
     const editsBytes = new Uint8Array(await (await fetch("/deck-edits.pptx")).arrayBuffer());
     const edits = await getPptxMetadata(editsBytes);
 
+    // An empty deck (no slides) must resolve, not throw.
+    const emptyBytes = new Uint8Array(await (await fetch("/deck-empty.pptx")).arrayBuffer());
+    const empty = await getPptxMetadata(emptyBytes);
+
     window.__result = {
       ok: true,
       count: images.length,
@@ -64,6 +68,11 @@ declare global {
         commentCount: edits.slides[0]?.commentCount,
         hidden: edits.slides[1]?.hidden,
         slide3Hidden: edits.slides[2]?.hidden,
+      },
+      empty: {
+        slideCount: empty.slideCount,
+        slides: empty.slides.length,
+        slideWidthInch: empty.slideWidth.inch,
       },
     };
   } catch (err) {

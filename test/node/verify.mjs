@@ -71,6 +71,16 @@ assert.deepEqual(
   ["Text Elements", "Layout & Cards", "Shapes", "Table", "Chart", "Get Started Now"],
 );
 
+/* ── Metadata: an empty deck is not an error ─────────────────── */
+// deck-empty.pptx is deck.pptx with an empty <p:sldIdLst/> (0 slides).
+const empty = await getPptxMetadataFile(path.join(here, "../fixtures/deck-empty.pptx"));
+
+assert.equal(empty.slideCount, 0);
+assert.deepEqual(empty.slides, []);
+assert.equal(empty.slideWidth.inch, 13.333);
+assert.equal(empty.slideHeight.inch, 7.5);
+assert.equal(empty.aspectRatio, 1.7778);
+
 /* ── Per-slide ───────────────────────────────────────────────── */
 const images = await renderPptx(bytes, {
   slide: "1-2",
